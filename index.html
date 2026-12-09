@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<script>(function(){var h=location.hostname,p=location.pathname;if(/netlify\.app$/.test(h)&&!/\/$|\.[a-z0-9]+$/i.test(p))location.replace(p+"/"+location.search+location.hash);})();</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#C0185A">
@@ -1143,7 +1144,7 @@ body.es-movil #btnWaImg, body.es-movil .solo-pc{display:none!important}
       </button>
     </div>
     <div class="home-foot">
-      <div class="row"><span class="ver" id="verBadge">v4.20.1</span><span class="st" id="storageSt"></span></div>
+      <div class="row"><span class="ver" id="verBadge">v4.20.2</span><span class="st" id="storageSt"></span></div>
       <div class="row"><button class="btn" id="btnCfg" type="button">⚙ Configuración</button></div>
     </div>
   </div>
@@ -1689,7 +1690,7 @@ try{
   const _w=document.getElementById("pdfWorkerSrc");
   pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([_w.textContent],{type:"text/javascript"}));
 }catch(e){ pdfjsLib.GlobalWorkerOptions.workerSrc=""; }
-const APP_VERSION="4.20.1";
+const APP_VERSION="4.20.2";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 
 /* ══════════════════════════════════
@@ -4432,5 +4433,6 @@ if(typeof setView==='function') setView('home');
   window.__fichasUrlReal=urlReal;
 })();
 </script>
+<script>(function(){if(location.hostname!=="richardpeluche.github.io")return;function m(){var d=document.createElement("div");d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#0F8198;color:#fff;font:600 14px/1.4 system-ui,sans-serif;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;box-shadow:0 -4px 16px rgba(0,0,0,.25)";d.innerHTML="Fichas de Producción se mudó a una nueva dirección. Ábrela ahí e inicia sesión: tus datos en la nube te esperan.<a href=\"https://ricchary.netlify.app/fichas/\" style=\"background:#fff;color:#0F8198;padding:8px 14px;border-radius:8px;text-decoration:none;font-weight:800\">Abrir nueva dirección</a>";document.body.appendChild(d);}if(document.body)m();else document.addEventListener("DOMContentLoaded",m);})();</script>
 </body>
 </html>
