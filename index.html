@@ -1589,6 +1589,14 @@ body.es-movil #btnWaImg, body.es-movil .solo-pc{display:none!important}
     <h3>⚙ Configuración</h3>
     <div class="sub">Ajustes de este equipo. Se guardan solos al escribir.</div>
 
+    <div class="cfg-sec" id="cuentaSec" style="border:1.5px solid var(--brand);border-radius:10px;padding:10px 12px">
+      <div class="cfg-t">Cuenta RICCHARY (nube)</div>
+      <div class="cfg-r">Inicia sesión con la <b>misma cuenta de Google</b> de tu app de cotizaciones. Así <b>Verificar pedido</b> trae los pedidos al instante y <b>En producción / Entregado</b> llegan directo a tu app de cotizaciones.</div>
+      <div id="cuentaEstado" style="font-size:12px;margin:6px 0">Comprobando sesión…</div>
+      <button class="btn primary" id="btnCuentaLogin" type="button" style="display:none">Iniciar sesión con Google</button>
+      <button class="btn" id="btnCuentaLogout" type="button" style="display:none">Cerrar sesión</button>
+    </div>
+
     <div class="cfg-sec ped-cfg">
       <div class="cfg-t">Conexión con mi sistema</div>
       <div class="cfg-r">Une la app con tu hoja de Google: trae los pedidos de cotizaciones, comparte el historial de fichas y envíos entre PC y celular, y sube imágenes y anexos a tu Drive. Sin esto, cada equipo solo ve lo suyo.</div>
@@ -1681,7 +1689,7 @@ try{
   const _w=document.getElementById("pdfWorkerSrc");
   pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([_w.textContent],{type:"text/javascript"}));
 }catch(e){ pdfjsLib.GlobalWorkerOptions.workerSrc=""; }
-const APP_VERSION="4.19.1";
+const APP_VERSION="4.20.0";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 
 /* ══════════════════════════════════
@@ -4338,6 +4346,91 @@ if(nubeActiva()){ nubeFlush().then(()=>nubeSync()); }
 try{ fichaEnBlanco(true); }catch(e){ console.error(e); }
 /* Mostrar la pantalla de inicio al abrir */
 if(typeof setView==='function') setView('home');
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+/* ══════════════════════════════════
+   19. CUENTA EN LA NUBE (Supabase) — dic-2026
+   Con sesión iniciada, los pedidos se leen y marcan en la misma base de la app de
+   cotizaciones (ya no se usa la hoja de Google para eso). El contador de fichas,
+   el historial central y los adjuntos en Drive siguen por el Apps Script.
+══════════════════════════════════ */
+(function(){
+  if(!window.supabase || !window.supabase.createClient){ var ce=document.getElementById('cuentaEstado'); if(ce) ce.textContent='Sin conexión a la nube: se usa tu hoja de Google como antes.'; return; }
+  var sb=window.supabase.createClient('https://outmfhjwwghqqqaziwzf.supabase.co','sb_publishable_4felda3eltMgSK8zuobiqQ_KvKxenJC');
+  window.__sbFichas=sb;
+  var SES=null;
+  function nube(){ return !!(SES && SES.user); }
+  window.fichasNubeActiva=nube;
+
+  function ui(){
+    var est=document.getElementById('cuentaEstado'), li=document.getElementById('btnCuentaLogin'), lo=document.getElementById('btnCuentaLogout');
+    if(!est) return;
+    if(nube()){ est.innerHTML='✅ Conectado como <b>'+(SES.user.email||'')+'</b>. Los pedidos vienen de tu cuenta.'; est.style.color='#15803d'; li.style.display='none'; lo.style.display=''; }
+    else { est.textContent='Sin sesión: los pedidos se leen de tu hoja de Google (puede no tener los más recientes).'; est.style.color='#b45309'; li.style.display=''; lo.style.display='none'; }
+  }
+  sb.auth.getSession().then(function(r){ SES=r.data.session; ui(); if(nube()){ try{ fetchPedidos().catch(function(){}); }catch(e){} } });
+  sb.auth.onAuthStateChange(function(ev,s){ SES=s; ui(); });
+  document.getElementById('btnCuentaLogin').onclick=async function(){
+    var r=await sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: location.origin+location.pathname } });
+    if(r && r.error) showToast('No se pudo iniciar sesión: '+r.error.message);
+  };
+  document.getElementById('btnCuentaLogout').onclick=async function(){ await sb.auth.signOut(); SES=null; ui(); showToast('Sesión cerrada'); };
+
+  /* items (jsonb de la app) → texto "30x Gorras  $82,50 | 1x Envío $8,00" que ya entiende la ficha */
+  function itemsTxt(items){
+    if(!Array.isArray(items)) return String(items||'');
+    return items.map(function(it){ return (it.qty||'')+'x '+String(it.desc||'').trim()+'  '+(it.sub||''); }).join(' | ');
+  }
+  function fila(r){
+    return { orden:String(r.num), fecha:r.fecha||'', cliente:r.cliente||'', empresa:r.empresa||'', telefono:r.telefono||'',
+      total:r.total, items:itemsTxt(r.items), estado:r.estado||'Cotizado', abono:r.abono, saldo:r.saldo,
+      entrega:'', cedula:r.cedula||'', direccion:r.direccion||'', mail:r.mail||'', diasEntrega:r.dias_entrega||'' };
+  }
+
+  var _fetchOrig=window.fetchPedidos, _getUrlOrig=window.getSyncUrl;
+  window.fetchPedidos=async function(){
+    if(!nube()) return _fetchOrig();
+    var q=await sb.from('cotizaciones').select('num,fecha,cliente,empresa,telefono,total,items,estado,abono,saldo,cedula,direccion,mail,dias_entrega')
+      .eq('user_id',SES.user.id).order('num',{ascending:false}).limit(1000);
+    if(q.error) throw {code:'badresp'};
+    var data=(q.data||[]).map(fila);
+    PEDIDOS_CACHE=data; try{ llenarSugerencias(data); }catch(e){}
+    return data;
+  };
+  /* Verificar pedido exige una URL: con sesión basta la cuenta */
+  window.getSyncUrl=function(){ var u=_getUrlOrig(); return u || (nube() ? 'nube://cuenta' : ''); };
+  /* Las funciones de Apps Script (contador, historial, Drive) reciben la URL real o nada */
+  function urlReal(){ return _getUrlOrig(); }
+
+  async function estadoNube(ped, estado){
+    var q=await sb.from('cotizaciones').update({ estado:estado, actualizado:new Date().toISOString() })
+      .eq('user_id',SES.user.id).eq('num',parseInt(ped,10)).select('num');
+    if(q.error) throw q.error;
+    if(!q.data || !q.data.length) throw new Error('El pedido '+ped+' no está en tu cuenta');
+  }
+  var _prodOrig=window.marcarProduccion, _entOrig=window.marcarEntregado;
+  window.marcarProduccion=async function(){
+    if(!nube()) return _prodOrig();
+    var ped=String(S.pedido||'').trim(); if(!ped) return;
+    if(!confirm('¿Marcar el pedido N° '+ped+' como «En producción» en tu sistema de cotizaciones?')) return;
+    try{ await estadoNube(ped,'En producción');
+      var h=prodHechos(); h[ped]=Date.now(); try{ localStorage.setItem(PROD_KEY,JSON.stringify(h)); }catch(e){}
+      actualizarUIProd(); showToast('Pedido '+ped+' → En producción ✔');
+    }catch(e){ showToast('No se pudo marcar: '+(e.message||'revisa tu conexión')); }
+  };
+  window.marcarEntregado=async function(ped, silent){
+    if(!nube()) return _entOrig(ped, silent);
+    ped=String(ped||'').trim(); if(!ped) return false;
+    if(!silent && !confirm('¿Marcar el pedido N° '+ped+' como «Entregado» en tu sistema de cotizaciones?\n\nSe sumará a tu reporte de ganancias.')) return false;
+    try{ await estadoNube(ped,'Entregado');
+      var h=entregaHechos(); h[ped]=Date.now(); try{ localStorage.setItem(ENTREGA_KEY,JSON.stringify(h)); }catch(e){}
+      actualizarUIEntrega(); if(!silent) showToast('Pedido '+ped+' → Entregado ✔'); return true;
+    }catch(e){ if(!silent) showToast('No se pudo marcar: '+(e.message||'revisa tu conexión')); return false; }
+  };
+  var bP=document.getElementById('btnMarcarProd'); if(bP) bP.onclick=function(){ window.marcarProduccion(); };
+  window.__fichasUrlReal=urlReal;
+})();
 </script>
 </body>
 </html>
